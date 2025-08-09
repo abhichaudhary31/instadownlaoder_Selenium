@@ -1,3 +1,6 @@
+# Selenium automation dependencies
 selenium>=4.9.0
-requests>=2.31.0
 webdriver-manager>=4.0.0
+
+# HTTP requests for downloading images
+requests>=2.31.0
