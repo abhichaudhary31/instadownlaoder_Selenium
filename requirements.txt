@@ -1,6 +1,8 @@
 # Selenium automation dependencies
 selenium>=4.9.0
 webdriver-manager>=4.0.0
+selenium-stealth>=1.0.6
+fake-useragent>=1.4.0
 
 # HTTP requests for downloading images
 requests>=2.31.0

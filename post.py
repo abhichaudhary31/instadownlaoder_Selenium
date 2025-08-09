@@ -2,29 +2,141 @@ import time
 import os
 import glob
 import json
+import random
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from selenium_stealth import stealth
+from fake_useragent import UserAgent
+
+
+def human_delay(min_delay=1, max_delay=3):
+    """Add random human-like delay between actions."""
+    delay = random.uniform(min_delay, max_delay)
+    time.sleep(delay)
+
+
+def random_user_agent():
+    """Return a random user agent string as fallback."""
+    user_agents = [
+        # Windows Chrome
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
+        # Mac Chrome
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+        # Mac Safari
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Safari/605.1.15",
+        # Windows Edge
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
+        # Windows Firefox
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0"
+    ]
+    return random.choice(user_agents)
 
 
 def setup_driver():
-    """Set up and return a configured Chrome WebDriver."""
+    """Set up and return a configured Chrome WebDriver with stealth mode and user agent rotation."""
     chrome_options = Options()
     
-    # Basic Chrome options
+    # Generate a random User-Agent for rotation
+    try:
+        ua = UserAgent()
+        user_agent = ua.random
+        chrome_options.add_argument(f"--user-agent={user_agent}")
+        print(f"🎭 Using User-Agent: {user_agent[:80]}...")
+    except Exception as e:
+        # Fallback to static user agent if fake_useragent fails
+        fallback_user_agent = random_user_agent()
+        chrome_options.add_argument(f"--user-agent={fallback_user_agent}")
+        print(f"⚠️ Fake UserAgent failed, using fallback: {fallback_user_agent[:80]}...")
+        print(f"   Error: {str(e)}")
+    
+    # Enhanced Chrome options for stealth mode
     chrome_options.add_argument("--disable-gpu")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
+    chrome_options.add_argument("--disable-blink-features=AutomationControlled")
+    chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
+    chrome_options.add_experimental_option('useAutomationExtension', False)
     chrome_options.add_argument("--window-size=1366,768")
-    chrome_options.add_argument("--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+    chrome_options.add_argument("--start-maximized")
+    chrome_options.add_argument("--disable-web-security")
+    chrome_options.add_argument("--allow-running-insecure-content")
+    chrome_options.add_argument("--disable-extensions")
+    chrome_options.add_argument("--proxy-server='direct://'")
+    chrome_options.add_argument("--proxy-bypass-list=*")
+    chrome_options.add_argument("--disable-background-timer-throttling")
+    chrome_options.add_argument("--disable-renderer-backgrounding")
+    chrome_options.add_argument("--disable-backgrounding-occluded-windows")
+    chrome_options.add_argument("--disable-features=TranslateUI")
+    chrome_options.add_argument("--disable-ipc-flooding-protection")
     
     # Use system ChromeDriver
     driver = webdriver.Chrome(options=chrome_options)
     
+    # Apply selenium-stealth to make detection harder
+    try:
+        stealth(driver,
+                languages=["en-US", "en"],
+                vendor="Google Inc.",
+                platform="Win32",
+                webgl_vendor="Intel Inc.",
+                renderer="Intel Iris OpenGL Engine",
+                fix_hairline=True,
+                webdriver=False)  # Disables navigator.webdriver flag
+        print("🥷 Stealth mode activated - anti-bot detection enabled")
+    except Exception as e:
+        print(f"⚠️ Warning: Could not activate stealth mode: {str(e)}")
+        print("📝 Continuing without stealth mode...")
+    
+    # Execute script to remove webdriver property and add additional anti-detection
+    driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+    
+    # Additional webdriver detection checks
+    try:
+        webdriver_status = driver.execute_script("return navigator.webdriver")
+        if webdriver_status is None:
+            print("✅ Navigator.webdriver successfully disabled")
+        else:
+            print(f"⚠️ Navigator.webdriver still detected: {webdriver_status}")
+    except Exception as e:
+        print(f"⚠️ Could not check webdriver status: {str(e)}")
+    
+    # Debug: Print browser information
+    get_browser_info(driver)
+    
     return driver
+
+
+def get_browser_info(driver):
+    """Get and display current browser information for debugging."""
+    try:
+        user_agent = driver.execute_script("return navigator.userAgent")
+        webdriver_status = driver.execute_script("return navigator.webdriver")
+        platform = driver.execute_script("return navigator.platform")
+        vendor = driver.execute_script("return navigator.vendor")
+        
+        print("🔍 Browser Information:")
+        print(f"   User-Agent: {user_agent[:100]}...")
+        print(f"   Platform: {platform}")
+        print(f"   Vendor: {vendor}")
+        print(f"   WebDriver: {webdriver_status}")
+        
+        return {
+            "user_agent": user_agent,
+            "webdriver": webdriver_status,
+            "platform": platform,
+            "vendor": vendor
+        }
+    except Exception as e:
+        print(f"⚠️ Could not get browser info: {str(e)}")
+        return None
 
 
 def get_session_file_path():
@@ -130,13 +242,27 @@ def login_to_instagram(driver, username=None, password=None):
         print("📝 Entering username...")
         username_field = wait.until(EC.presence_of_element_located((By.NAME, "username")))
         username_field.clear()
-        username_field.send_keys(username)
+        human_delay(0.5, 1.5)  # Human-like delay before typing
+        
+        # Type username character by character with random delays
+        for char in username:
+            username_field.send_keys(char)
+            time.sleep(random.uniform(0.05, 0.15))  # Random typing speed
+        
+        human_delay(1, 2)  # Pause before moving to password
         
         # Find and fill password field
         print("🔒 Entering password...")
         password_field = driver.find_element(By.NAME, "password")
         password_field.clear()
-        password_field.send_keys(password)
+        human_delay(0.5, 1.0)
+        
+        # Type password character by character with random delays
+        for char in password:
+            password_field.send_keys(char)
+            time.sleep(random.uniform(0.05, 0.15))  # Random typing speed
+        
+        human_delay(1, 2)  # Pause before clicking login
         
         # Click login button
         print("🚀 Clicking login button...")
@@ -347,9 +473,10 @@ def click_create_button(driver):
         try:
             print(f"🔍 Trying selector: {selector}")
             element = wait.until(EC.element_to_be_clickable((By.XPATH, selector)))
+            human_delay(0.5, 1.5)  # Human-like delay before clicking
             element.click()
             print("✅ Successfully clicked Create button!")
-            time.sleep(3)
+            human_delay(2, 4)  # Wait for dialog to load
             return True
         except TimeoutException:
             print(f"   ⏭️ Selector not found: {selector}")
@@ -381,9 +508,10 @@ def click_post_button(driver):
         try:
             print(f"🔍 Trying selector: {selector}")
             element = wait.until(EC.element_to_be_clickable((By.XPATH, selector)))
+            human_delay(0.5, 1.5)  # Human-like delay before clicking
             element.click()
             print("✅ Successfully clicked Post button!")
-            time.sleep(3)
+            human_delay(2, 4)  # Wait for next dialog
             return True
         except TimeoutException:
             print(f"   ⏭️ Selector not found: {selector}")
@@ -434,9 +562,10 @@ def select_from_computer(driver):
         try:
             print(f"🔍 Trying selector: {selector}")
             element = wait.until(EC.element_to_be_clickable((By.XPATH, selector)))
+            human_delay(0.5, 1.5)  # Human-like delay before clicking
             element.click()
             print("✅ Successfully clicked 'Select from computer'!")
-            time.sleep(2)
+            human_delay(1, 2)  # Wait for file dialog
             
             # After clicking, try to find the file input again
             for input_selector in file_input_selectors:
@@ -534,9 +663,10 @@ def click_next_button(driver):
         try:
             print(f"🔍 Trying selector: {selector}")
             element = wait.until(EC.element_to_be_clickable((By.XPATH, selector)))
+            human_delay(0.5, 1.5)  # Human-like delay before clicking
             element.click()
             print("✅ Successfully clicked Next!")
-            time.sleep(3)
+            human_delay(2, 4)  # Wait for next step to load
             return True
         except TimeoutException:
             print(f"   ⏭️ Selector not found: {selector}")
@@ -573,9 +703,15 @@ def add_caption_and_share(driver, caption=""):
             
             if caption_element:
                 caption_element.clear()
-                caption_element.send_keys(caption)
+                human_delay(0.5, 1.0)  # Pause before typing
+                
+                # Type caption character by character with random delays for human-like behavior
+                for char in caption:
+                    caption_element.send_keys(char)
+                    time.sleep(random.uniform(0.03, 0.12))  # Random typing speed
+                
                 print(f"✅ Added caption: {caption[:50]}...")
-                time.sleep(2)
+                human_delay(1, 2)  # Pause after typing caption
         
         # Click Share button
         share_selectors = [
@@ -590,9 +726,10 @@ def add_caption_and_share(driver, caption=""):
             try:
                 print(f"🔍 Looking for Share button: {selector}")
                 element = wait.until(EC.element_to_be_clickable((By.XPATH, selector)))
+                human_delay(0.5, 1.5)  # Human-like delay before final click
                 element.click()
                 print("✅ Successfully shared the post!")
-                time.sleep(5)
+                human_delay(3, 6)  # Wait for post to be processed
                 return True
             except TimeoutException:
                 continue
@@ -710,6 +847,11 @@ def main():
     
     driver = setup_driver()
     
+    # Display browser information for debugging
+    print("\n" + "="*50)
+    get_browser_info(driver)
+    print("="*50)
+    
     try:
         # Load or prompt for login
         if not load_session(driver):
@@ -790,8 +932,10 @@ def main():
                             if create_instagram_post(driver, image, caption):
                                 print(f"✅ Posted {i+1}/{num_posts}")
                                 if i < num_posts - 1:
-                                    print("⏱️  Waiting 30 seconds before next post...")
-                                    time.sleep(30)  # Wait between posts
+                                    # Random delay between posts to avoid detection
+                                    delay = random.randint(45, 90)  # 45-90 seconds between posts
+                                    print(f"⏱️  Waiting {delay} seconds before next post...")
+                                    time.sleep(delay)
                             else:
                                 print(f"❌ Failed to post {i+1}/{num_posts}")
                                 break
